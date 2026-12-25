@@ -835,7 +835,7 @@ Return JSON only:
 
 History: ${JSON.stringify(history)}`
 
-  const model = process.env.AI_MODEL || 'gemini-2.5-flash'
+  const model = process.env.AI_MODEL || 'gemini-3.5-flash-lite'
 
   const aiResponse = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -859,12 +859,17 @@ History: ${JSON.stringify(history)}`
     }
   )
 
-  if (!aiResponse.ok) {
-    const providerError = await aiResponse.text()
-    console.error('Gemini API error:', aiResponse.status, providerError)
-    throw httpError(502, 'Gemini API request failed')
-  }
+if (!aiResponse.ok) {
+  const providerError = await aiResponse.text()
 
+  console.error('[GEMINI_FAILURE]', {
+    status: aiResponse.status,
+    model,
+    details: providerError,
+  })
+
+  throw httpError(502, 'Gemini API request failed')
+}
   const aiData = await aiResponse.json()
 
   const content =
