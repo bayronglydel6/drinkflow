@@ -826,32 +826,61 @@ export function createApiRouter() {
         history = demoOrders.filter((order) => order.store_id === store_id)
       }
 
-      if (process.env.AI_API_KEY && process.env.AI_PROVIDER_URL) {
-        const prompt = `Analyze this store's order history and suggest 3-5 reasonable case/crate quantities.
-Return JSON only: {"suggestions":[{"product_id":"...", "quantity":number, "reason":"..."}]}.
+     
+if (process.env.AI_API_KEY) {
+  const prompt = `Analyze this store's order history and suggest 3-5 reasonable case/crate quantities.
+
+Return JSON only:
+{"suggestions":[{"product_id":"...", "quantity":number, "reason":"..."}]}
+
 History: ${JSON.stringify(history)}`
-        const aiResponse = await fetch(process.env.AI_PROVIDER_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${process.env.AI_API_KEY}`,
+
+  const model = process.env.AI_MODEL || 'gemini-2.5-flash'
+
+  const aiResponse = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': process.env.AI_API_KEY,
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [{ text: prompt }],
           },
-          body: JSON.stringify({
-            model: process.env.AI_MODEL || 'gemini-2.0-flash',
-            messages: [{ role: 'user', content: prompt }],
-            temperature: 0.3,
-          }),
-        })
-        if (!aiResponse.ok) {
-  const providerError = await aiResponse.text()
-  console.error('Gemini API error:', aiResponse.status, providerError)
-  throw httpError(502, `AI provider returned ${aiResponse.status}`)
+        ],
+        generationConfig: {
+          temperature: 0.3,
+          responseMimeType: 'application/json',
+        },
+      }),
+    }
+  )
+
+  if (!aiResponse.ok) {
+    const providerError = await aiResponse.text()
+    console.error('Gemini API error:', aiResponse.status, providerError)
+    throw httpError(502, 'Gemini API request failed')
+  }
+
+  const aiData = await aiResponse.json()
+
+  const content =
+    aiData.candidates?.[0]?.content?.parts?.[0]?.text
+
+  if (!content) {
+    throw httpError(502, 'Gemini returned an empty response')
+  }
+
+  const parsed = JSON.parse(content)
+
+  return response.json({
+    source: 'ai',
+    suggestions: parsed.suggestions || [],
+  })
 }
-        const aiData = await aiResponse.json()
-        const content = aiData.choices?.[0]?.message?.content || '{}'
-        const parsed = JSON.parse(content.replace(/```json|```/g, '').trim())
-        return response.json({ source: 'ai', suggestions: parsed.suggestions || [] })
-      }
 
       const counts = new Map()
       for (const order of history) {
