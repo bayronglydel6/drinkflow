@@ -1,0 +1,146 @@
+@baseUrl = http://localhost:3001
+@accessToken = replace-with-a-real-supabase-access-token
+@orderId = replace-with-an-order-id
+@userId = replace-with-a-supabase-user-id
+
+### Health
+GET {{baseUrl}}/api/health
+
+### List stores
+GET {{baseUrl}}/api/stores
+Authorization: Bearer {{accessToken}}
+
+### Add a fictional store (Admin)
+POST {{baseUrl}}/api/stores
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "store_name": "Fictional Bay Market",
+  "address": "Fictional Seaside Road, Ipil"
+}
+
+### Update a fictional store (Admin)
+PATCH {{baseUrl}}/api/stores
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "id": "10000000-0000-4000-8000-000000000001",
+  "store_name": "Fictional Bay Market",
+  "address": "Fictional Seaside Road, Ipil",
+  "latitude": null,
+  "longitude": null,
+  "active": true
+}
+
+### List and search products
+GET {{baseUrl}}/api/products
+
+###
+GET {{baseUrl}}/api/products?search=pepsi
+
+### Add a fictional product
+POST {{baseUrl}}/api/products
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "brand": "Pepsi",
+  "product_name": "Pepsi Zero",
+  "size": "1 liter",
+  "packaging_type": "crate",
+  "bottles_per_package": 20,
+  "price_per_package": 520,
+  "stock_quantity": 18
+}
+
+### Edit a fictional product
+PATCH {{baseUrl}}/api/products
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "id": "prod-pepsi-15",
+  "price_per_package": 430,
+  "stock_quantity": 50
+}
+
+### List orders
+GET {{baseUrl}}/api/orders
+Authorization: Bearer {{accessToken}}
+
+### Create pending order
+POST {{baseUrl}}/api/orders
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "store_id": "10000000-0000-4000-8000-000000000001",
+  "requested_delivery_date": "2026-12-30",
+  "items": [
+    {
+      "product_id": "prod-pepsi-15",
+      "quantity": 3
+    }
+  ]
+}
+
+### Invalid quantity
+POST {{baseUrl}}/api/orders
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "store_id": "10000000-0000-4000-8000-000000000001",
+  "requested_delivery_date": "2026-12-30",
+  "items": [
+    {
+      "product_id": "prod-pepsi-15",
+      "quantity": 0
+    }
+  ]
+}
+
+### Approve an order (Admin; approval deducts stock once)
+PATCH {{baseUrl}}/api/orders/{{orderId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "status": "Approved"
+}
+
+### Generate demo AI suggestions
+POST {{baseUrl}}/api/ai/reorder-suggestions
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "store_id": "10000000-0000-4000-8000-000000000001"
+}
+
+### List Supabase Auth users (Admin; requires a real access token)
+GET {{baseUrl}}/api/admin/users
+Authorization: Bearer {{accessToken}}
+
+### Invite a Store Owner (Admin; email delivery must be configured)
+POST {{baseUrl}}/api/admin/users
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "email": "fictional.owner@example.com",
+  "role": "store_owner",
+  "store_id": "10000000-0000-4000-8000-000000000001"
+}
+
+### Update a Supabase Auth account role or active state (Admin)
+PATCH {{baseUrl}}/api/admin/users/{{userId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "role": "delivery",
+  "active": true
+}
