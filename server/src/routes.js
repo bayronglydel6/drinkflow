@@ -842,7 +842,11 @@ History: ${JSON.stringify(history)}`
             temperature: 0.3,
           }),
         })
-        if (!aiResponse.ok) throw httpError(502, 'AI provider request failed')
+        if (!aiResponse.ok) {
+  const providerError = await aiResponse.text()
+  console.error('Gemini API error:', aiResponse.status, providerError)
+  throw httpError(502, `AI provider returned ${aiResponse.status}`)
+}
         const aiData = await aiResponse.json()
         const content = aiData.choices?.[0]?.message?.content || '{}'
         const parsed = JSON.parse(content.replace(/```json|```/g, '').trim())
