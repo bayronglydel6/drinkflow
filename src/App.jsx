@@ -471,8 +471,9 @@ function App() {
 
   async function saveProduct(event) {
     event.preventDefault()
+    const formElement = event.currentTarget
     if (!window.confirm('Add this product to the catalog?')) return
-    const form = new FormData(event.currentTarget)
+    const form = new FormData(formElement)
     const payload = {
       brand: form.get('brand'),
       product_name: form.get('product_name'),
@@ -494,7 +495,9 @@ function App() {
         body: imageFile instanceof File && imageFile.size > 0 ? form : JSON.stringify(payload),
       })
       setProducts((current) => [product, ...current])
-      event.target.reset()
+      formElement.reset()
+      setNewImageFile(null)
+      setNewImageError('')
       setMessage(imageFile instanceof File && imageFile.size > 0 ? 'Product and image saved.' : 'Product saved.')
       return true
     } catch (error) {
@@ -1826,14 +1829,7 @@ function AdminView({ page, products, orders, stores, adminName, saveProduct, cre
         </div>
         <details className="product-add-panel">
           <summary><span><strong>Add product</strong><small>Create a new catalog item</small></span><b>+</b></summary>
-          <form className="product-form organized-product-form" onSubmit={async (event) => {
-            const saved = await saveProduct(event)
-            if (saved) {
-              event.currentTarget.reset()
-              setNewImageFile(null)
-              setNewImageError('')
-            }
-          }}>
+          <form className="product-form organized-product-form" onSubmit={saveProduct}>
             <div className="form-section-heading"><strong>Product details</strong><span>Required for the catalog</span></div>
             <label>Brand<input name="brand" placeholder="Brand" required /></label>
             <label>Product name<input name="product_name" placeholder="Product name" required /></label>

@@ -47,6 +47,28 @@ function httpError(status, message) {
   return error
 }
 
+export function resolveAiChatCompletionsUrl(providerUrl) {
+  const url = String(providerUrl || '').trim().replace(/\/+$/, '')
+  if (!url) return ''
+  return /\/chat\/completions$/i.test(url) ? url : `${url}/chat/completions`
+}
+
+export function parseAiSuggestionResponse(content) {
+  if (typeof content !== 'string' || !content.trim()) {
+    throw httpError(502, 'AI provider returned an empty response')
+  }
+  let parsed
+  try {
+    parsed = JSON.parse(content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim())
+  } catch {
+    throw httpError(502, 'AI provider returned invalid JSON')
+  }
+  if (!Array.isArray(parsed.suggestions)) {
+    throw httpError(502, 'AI provider returned an unexpected response')
+  }
+  return parsed.suggestions
+}
+
 function roleReferencePrefix(role) {
   return {
     admin: 'ADM',
@@ -157,7 +179,7 @@ function assertStore(storeId) {
 function validateOrderItems(items) {
   const schema = z.array(z.object({
     product_id: z.string().min(1),
-    quantity: z.number().int().positive(),
+    quantity: z.number().int().positive().max(100000),
   })).min(1)
   const validatedItems = schema.parse(items)
   const productIds = new Set()
@@ -523,16 +545,16 @@ export function createApiRouter() {
     try {
       await requireSupabaseRole(request, ['admin'])
       const schema = z.object({
-        brand: z.string().trim().min(1),
-        product_name: z.string().trim().min(1),
-        size: z.string().trim().optional().default(''),
+        brand: z.string().trim().min(1).max(255),
+        product_name: z.string().trim().min(1).max(255),
+        size: z.string().trim().max(100).optional().default(''),
         packaging_type: z.enum(['case', 'crate']),
         bottles_per_package: z.coerce.number().int().positive(),
         price_per_package: z.coerce.number().nonnegative(),
         stock_quantity: z.coerce.number().int().nonnegative(),
         active: z.preprocess((value) => typeof value === 'string' ? value === 'true' : value, z.boolean().optional()).default(true),
-        image_url: z.preprocess((value) => value === '' ? null : value, z.string().trim().max(2048).optional().nullable()),
-        description: z.string().trim().optional().default(''),
+        image_url: z.preprocess((value) => value === '' ? null : value, z.string().trim().url().max(2048).optional().nullable()),
+        description: z.string().trim().max(2000).optional().default(''),
       })
       const input = schema.parse(request.body)
       let product
@@ -601,16 +623,16 @@ export function createApiRouter() {
       const removeImage = removeImageValue === true || removeImageValue === 'true'
       const schema = z.object({
         id: z.string().min(1),
-        brand: z.string().trim().min(1).optional(),
-        product_name: z.string().trim().min(1).optional(),
-        size: z.string().trim().optional(),
+        brand: z.string().trim().min(1).max(255).optional(),
+        product_name: z.string().trim().min(1).max(255).optional(),
+        size: z.string().trim().max(100).optional(),
         packaging_type: z.enum(['case', 'crate']).optional(),
         bottles_per_package: z.coerce.number().int().positive().optional(),
         price_per_package: z.coerce.number().nonnegative().optional(),
         stock_quantity: z.coerce.number().int().nonnegative().optional(),
         active: z.preprocess((value) => typeof value === 'string' ? value === 'true' : value, z.boolean().optional()),
-        image_url: z.preprocess((value) => value === '' ? null : value, z.string().trim().max(2048).optional().nullable()),
-        description: z.string().trim().optional(),
+        image_url: z.preprocess((value) => value === '' ? null : value, z.string().trim().url().max(2048).optional().nullable()),
+        description: z.string().trim().max(2000).optional(),
       })
       const { id, ...updates } = schema.parse(requestBody)
       let currentProduct
@@ -700,7 +722,10 @@ export function createApiRouter() {
       const user = useSupabase ? await requireSupabaseRole(request, ['store_owner', 'admin']) : null
       const schema = z.object({
         store_id: z.string().min(1),
-        requested_delivery_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        requested_delivery_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+          const date = new Date(`${value}T00:00:00Z`)
+          return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value
+        }, 'Enter a valid delivery date'),
         delivery_address: z.string().trim().optional(),
         notes: z.string().trim().max(500).optional(),
         items: z.array(z.object({
@@ -827,7 +852,8 @@ export function createApiRouter() {
       }
 
      
-if (process.env.AI_API_KEY) {
+const aiProviderUrl = resolveAiChatCompletionsUrl(process.env.AI_PROVIDER_URL)
+if (process.env.AI_API_KEY && aiProviderUrl) {
   const prompt = `Analyze this store's order history and suggest 3-5 reasonable case/crate quantities.
 
 Return JSON only:
@@ -835,26 +861,21 @@ Return JSON only:
 
 History: ${JSON.stringify(history)}`
 
-  const model = process.env.AI_MODEL || 'gemini-3.5-flash-lite'
+  const model = process.env.AI_MODEL?.trim() || 'gemini-2.0-flash'
 
   const aiResponse = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    aiProviderUrl,
     {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-goog-api-key': process.env.AI_API_KEY,
+        'Authorization': `Bearer ${process.env.AI_API_KEY}`,
       },
       body: JSON.stringify({
-        contents: [
-          {
-            parts: [{ text: prompt }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.3,
-          responseMimeType: 'application/json',
-        },
+        model,
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.3,
+        response_format: { type: 'json_object' },
       }),
     }
   )
@@ -862,28 +883,22 @@ History: ${JSON.stringify(history)}`
 if (!aiResponse.ok) {
   const providerError = await aiResponse.text()
 
-  console.error('[GEMINI_FAILURE]', {
+  console.error('[AI_PROVIDER_FAILURE]', {
     status: aiResponse.status,
     model,
     details: providerError,
   })
 
-  throw httpError(502, 'Gemini API request failed')
+  throw httpError(502, 'AI provider request failed')
 }
   const aiData = await aiResponse.json()
 
-  const content =
-    aiData.candidates?.[0]?.content?.parts?.[0]?.text
-
-  if (!content) {
-    throw httpError(502, 'Gemini returned an empty response')
-  }
-
-  const parsed = JSON.parse(content)
+  const content = aiData.choices?.[0]?.message?.content
+  const suggestions = parseAiSuggestionResponse(content)
 
   return response.json({
     source: 'ai',
-    suggestions: parsed.suggestions || [],
+    suggestions,
   })
 }
 

@@ -8,7 +8,21 @@ dotenv.config()
 const app = express()
 const port = Number(process.env.PORT || 3001)
 
-app.use(cors({ origin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173' }))
+const configuredOrigins = String(process.env.FRONTEND_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((origin) => origin.trim())
+  .map((origin) => /^https?:\/\//i.test(origin) ? origin : `https://${origin}`)
+  .filter(Boolean)
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || configuredOrigins.includes(origin)) {
+      callback(null, true)
+      return
+    }
+    callback(null, false)
+  },
+}))
 app.use(express.json({ limit: '1mb' }))
 
 app.get('/api/health', async (_request, response) => {

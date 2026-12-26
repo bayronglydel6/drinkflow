@@ -19,3 +19,13 @@ test('reference-code format supports the required prefixes', () => {
     assert.match(`${prefix}-0001`, new RegExp(`^${prefix}-[0-9]{4,}$`))
   }
 })
+
+test('sequence-permission migration grants usage and select to the service role', async () => {
+  const sql = await readFile(new URL('../migrations/006_sequence_permissions.sql', import.meta.url), 'utf8')
+
+  assert.match(sql, /grant usage, select/)
+  assert.match(sql, /drinkflow_store_reference_seq/)
+  assert.match(sql, /drinkflow_product_reference_seq/)
+  assert.match(sql, /drinkflow_order_reference_seq/)
+  assert.match(sql, /to service_role/)
+})

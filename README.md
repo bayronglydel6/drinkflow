@@ -118,7 +118,7 @@ Supabase Auth email delivery and the redirect URL must be configured for invitat
 
 Set `AI_API_KEY`, `AI_PROVIDER_URL`, and optionally `AI_MODEL` in server `.env`.
 
-The AI provider URL must accept an OpenAI-compatible chat-completions request. If the key or URL is absent, the app returns `source: "history"` with suggestions calculated from the authenticated store's actual order history. The interface labels these as history-based rather than AI-generated.
+Set `AI_PROVIDER_URL` to an OpenAI-compatible chat-completions endpoint or to the provider base URL ending in `/v1`. The server appends `/chat/completions` to a base URL. `AI_API_KEY` is sent only as a server-side Bearer credential, and `AI_MODEL` selects the provider model. If the key or URL is absent, the app returns `source: "history"` with suggestions calculated from the authenticated store's actual order history.
 
 The frontend never calls or receives an AI API key.
 
